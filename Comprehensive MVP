@@ -1,0 +1,825 @@
+# Comprehensive AI Phone Assistant MVP for Perth Trades
+
+## Executive Summary
+
+**Product**: AI-powered phone assistant specifically designed for Perth trade businesses (electricians, plumbers, HVAC, pool services)
+
+**Core Value Proposition**: Convert missed calls into booked appointments using human-quality Australian voice AI, with deep Perth market integration
+
+**Target Market**: Solo operators and small trade businesses (2-5 employees) in Perth metro area doing $200K-$1M annually
+
+**MVP Timeline**: 10 weeks to full launch
+**Investment Required**: $35,000-45,000
+**Target Pricing**: $425-$1,125/month per customer
+
+---
+
+## 1. Market Analysis & Opportunity
+
+### Perth Trade Market Size
+- **Total Addressable Market**: 15,000+ trade businesses in Perth metro
+- **Serviceable Market**: 3,500 businesses meeting size criteria (solo to 5 employees)
+- **Initial Target Market**: 500 businesses (electricians, plumbers, HVAC, pool services)
+
+### Market Pain Points (Validated)
+1. **27% of calls go unanswered** (industry average)
+2. **Average missed call value**: $350-850 per call
+3. **After-hours emergency premium**: 150-200% markup opportunity
+4. **Geographic challenges**: Perth's sprawl makes efficient routing critical
+5. **Seasonal demand spikes**: Pool/HVAC services have 300% seasonal variation
+
+### Competitive Landscape
+- **No AI phone assistants** specifically designed for Australian trades
+- Current solutions: Basic answering services ($50-150/month, low quality)
+- **First-mover advantage** in Perth AI trade services market
+
+---
+
+## 2. Product Specification
+
+### Core Features (MVP)
+
+#### 2.1 Intelligent Call Handling
+```
+✓ 24/7 call answering with Australian voice
+✓ Emergency vs standard call classification
+✓ Basic appointment booking (2-hour windows)
+✓ Service inquiry handling with pricing guidance
+✓ Customer information collection and verification
+✓ Call escalation to business owner when needed
+```
+
+#### 2.2 Perth-Specific Intelligence
+```
+✓ 300+ Perth suburb recognition and pronunciation
+✓ Travel time calculation between locations
+✓ Local terminology (switchboard, HWS, aircon)
+✓ Emergency service area mapping
+✓ Dynamic pricing based on location/time/urgency
+```
+
+#### 2.3 Business Management Dashboard
+```
+✓ Real-time call monitoring
+✓ Appointment calendar with conflict detection
+✓ Customer database with call history
+✓ Basic analytics (call volume, booking conversion)
+✓ Revenue tracking and missed opportunity calculation
+```
+
+#### 2.4 Customer Communication
+```
+✓ SMS booking confirmations (Australian format)
+✓ Reminder calls/texts 30 minutes before arrival
+✓ Basic rescheduling capability
+✓ Customer feedback collection
+```
+
+### Advanced Features (Post-MVP)
+```
+○ Photo-based quote generation
+○ Integration with ServiceM8/Simpro
+○ Voice cloning for business owner's voice
+○ Multi-language support (Italian, Greek for Perth market)
+○ Predictive scheduling based on weather/seasonality
+```
+
+---
+
+## 3. Technical Architecture
+
+### 3.1 System Overview
+```
+Customer Call → Twilio → Speech Recognition → AI Processing → 
+ElevenLabs Voice → Response → Database Logging → Dashboard Update
+```
+
+### 3.2 Technology Stack
+```
+Frontend: React.js + TypeScript (Dashboard)
+Backend: Node.js + Express + WebSocket
+Database: PostgreSQL + Redis (caching)
+Voice: ElevenLabs (TTS) + Google Speech-to-Text
+Call Handling: Twilio Voice API
+SMS: Twilio Messaging
+Hosting: AWS Sydney (low latency)
+Monitoring: DataDog + Sentry
+```
+
+### 3.3 Core Components
+
+#### Voice Engine
+```javascript
+class PerthVoiceEngine {
+  constructor() {
+    this.elevenLabs = new ElevenLabsClient();
+    this.cache = new RedisCache();
+    this.voiceProfiles = {
+      electrician: { voice_id: "adam", stability: 0.7 },
+      plumber: { voice_id: "bella", stability: 0.6 },
+      emergency: { voice_id: "adam", stability: 0.8, speed: 1.1 }
+    };
+  }
+
+  async generateResponse(text, context) {
+    // Check cache first (70% hit rate target)
+    const cached = await this.cache.get(this.cacheKey(text, context));
+    if (cached) return cached;
+
+    // Perth-specific text preprocessing
+    const localizedText = this.localizePerthTerms(text);
+    
+    // Generate with ElevenLabs
+    const audio = await this.elevenLabs.textToSpeech({
+      text: localizedText,
+      ...this.voiceProfiles[context.businessType]
+    });
+
+    await this.cache.set(this.cacheKey(text, context), audio, 86400);
+    return audio;
+  }
+}
+```
+
+#### Conversation Flow Manager
+```javascript
+class ConversationFlow {
+  constructor(businessData) {
+    this.business = businessData;
+    this.perthData = new PerthDataService();
+    this.currentStep = 'greeting';
+    this.collectedInfo = {};
+  }
+
+  async processInput(userSpeech) {
+    const intent = await this.classifyIntent(userSpeech);
+    
+    switch(intent) {
+      case 'booking_request':
+        return await this.handleBooking(userSpeech);
+      case 'emergency':
+        return await this.handleEmergency(userSpeech);
+      case 'quote_request':
+        return await this.handleQuote(userSpeech);
+      case 'general_inquiry':
+        return await this.handleInquiry(userSpeech);
+    }
+  }
+
+  async handleBooking(userSpeech) {
+    const steps = [
+      { step: 'service_type', question: "What type of work do you need done?" },
+      { step: 'location', question: "What suburb are you in?" },
+      { step: 'urgency', question: "When do you need this done?" },
+      { step: 'contact', question: "Can I get your name and best contact number?" },
+      { step: 'confirmation', question: "Let me confirm those details..." }
+    ];
+
+    return await this.processBookingStep(steps[this.currentStepIndex]);
+  }
+}
+```
+
+#### Perth Location Service
+```javascript
+class PerthLocationService {
+  constructor() {
+    this.suburbs = require('./data/perth-suburbs.json'); // 300+ suburbs
+    this.travelTimes = new TravelTimeCalculator();
+    this.pricingZones = {
+      'inner': ['Perth', 'Subiaco', 'Nedlands'], // Standard rates
+      'middle': ['Joondalup', 'Fremantle'], // +15%
+      'outer': ['Mandurah', 'Ellenbrook'] // +25%
+    };
+  }
+
+  async processLocation(spokenLocation) {
+    const suburb = this.matchSuburb(spokenLocation);
+    const zone = this.getPricingZone(suburb);
+    const travelTime = await this.calculateTravelTime(this.business.location, suburb);
+    
+    return {
+      suburb,
+      postcode: this.getPostcode(suburb),
+      zone,
+      travelTime,
+      pricing_modifier: this.getPricingModifier(zone),
+      service_available: this.isInServiceArea(suburb)
+    };
+  }
+}
+```
+
+### 3.4 Database Schema
+```sql
+-- Businesses
+CREATE TABLE businesses (
+    id SERIAL PRIMARY KEY,
+    name VARCHAR(255) NOT NULL,
+    trade_type trade_enum NOT NULL, -- electrician, plumber, hvac, pool
+    phone VARCHAR(20) UNIQUE,
+    email VARCHAR(255),
+    abn VARCHAR(11),
+    license_number VARCHAR(50),
+    
+    -- Location & Service Areas
+    base_suburb VARCHAR(100),
+    service_postcodes TEXT[], -- Array of postcodes they service
+    max_travel_distance INTEGER DEFAULT 50, -- km
+    
+    -- Business Hours
+    business_hours JSONB, -- {"monday": {"open": "07:00", "close": "17:00"}}
+    emergency_hours JSONB,
+    
+    -- Pricing
+    hourly_rate DECIMAL(6,2),
+    callout_fee DECIMAL(6,2),
+    emergency_multiplier DECIMAL(3,2) DEFAULT 1.5,
+    
+    -- AI Configuration
+    voice_profile VARCHAR(50) DEFAULT 'adam',
+    custom_responses JSONB,
+    escalation_triggers TEXT[],
+    
+    created_at TIMESTAMP DEFAULT NOW(),
+    updated_at TIMESTAMP DEFAULT NOW()
+);
+
+-- Calls
+CREATE TABLE calls (
+    id SERIAL PRIMARY KEY,
+    business_id INTEGER REFERENCES businesses(id),
+    
+    -- Call Details
+    caller_phone VARCHAR(20),
+    call_duration INTEGER, -- seconds
+    call_recording_url TEXT,
+    call_timestamp TIMESTAMP DEFAULT NOW(),
+    
+    -- AI Processing
+    transcript TEXT,
+    intent VARCHAR(100), -- booking, emergency, quote, inquiry
+    confidence_score DECIMAL(3,2),
+    
+    -- Outcome
+    outcome VARCHAR(100), -- booked, escalated, no_action, callback_requested
+    booking_id INTEGER REFERENCES appointments(id),
+    escalated_at TIMESTAMP,
+    
+    -- Performance Metrics
+    response_time_ms INTEGER, -- AI response latency
+    voice_generation_time_ms INTEGER,
+    customer_satisfaction INTEGER, -- 1-5 rating
+    
+    -- Perth-specific
+    customer_suburb VARCHAR(100),
+    estimated_job_value DECIMAL(8,2),
+    pricing_zone VARCHAR(20)
+);
+
+-- Appointments
+CREATE TABLE appointments (
+    id SERIAL PRIMARY KEY,
+    business_id INTEGER REFERENCES businesses(id),
+    call_id INTEGER REFERENCES calls(id),
+    
+    -- Customer Details
+    customer_name VARCHAR(255),
+    customer_phone VARCHAR(20),
+    customer_email VARCHAR(255),
+    customer_address TEXT,
+    customer_suburb VARCHAR(100),
+    
+    -- Service Details
+    service_type VARCHAR(100),
+    service_description TEXT,
+    urgency urgency_enum, -- emergency, urgent, standard
+    
+    -- Scheduling
+    scheduled_date DATE,
+    scheduled_time_start TIME,
+    scheduled_time_end TIME,
+    estimated_duration INTEGER, -- minutes
+    
+    -- Pricing
+    quoted_price DECIMAL(8,2),
+    final_price DECIMAL(8,2),
+    
+    -- Status
+    status appointment_status_enum, -- confirmed, completed, cancelled, rescheduled
+    confirmation_sent_at TIMESTAMP,
+    reminder_sent_at TIMESTAMP,
+    
+    -- Notes
+    customer_notes TEXT,
+    internal_notes TEXT,
+    
+    created_at TIMESTAMP DEFAULT NOW(),
+    updated_at TIMESTAMP DEFAULT NOW()
+);
+
+-- Customer Communications
+CREATE TABLE communications (
+    id SERIAL PRIMARY KEY,
+    appointment_id INTEGER REFERENCES appointments(id),
+    type communication_type_enum, -- sms, call, email
+    direction direction_enum, -- inbound, outbound
+    content TEXT,
+    sent_at TIMESTAMP DEFAULT NOW(),
+    delivered_at TIMESTAMP,
+    read_at TIMESTAMP
+);
+```
+
+---
+
+## 4. Development Roadmap
+
+### Phase 1: Foundation (Weeks 1-2)
+**Goal**: Basic call handling and voice generation
+
+#### Week 1: Infrastructure Setup
+```
+✓ AWS environment setup (Sydney region)
+✓ Twilio account and Australian number (+61)
+✓ ElevenLabs integration and voice testing
+✓ Database design and PostgreSQL setup
+✓ Redis cache configuration
+✓ Basic Node.js backend structure
+```
+
+#### Week 2: Core Voice Engine
+```
+✓ Speech-to-text integration (Google)
+✓ ElevenLabs text-to-speech pipeline
+✓ Voice caching system implementation
+✓ Basic conversation flow framework
+✓ Twilio webhook handling
+✓ Initial Perth terminology database
+```
+
+**Deliverable**: System can answer calls and respond with Australian voice
+
+### Phase 2: Perth Intelligence (Weeks 3-4)
+**Goal**: Local market integration and smart conversation
+
+#### Week 3: Perth Data Integration
+```
+✓ Perth suburbs database (300+ entries)
+✓ Travel time calculation engine
+✓ Local terminology mapping
+✓ Pricing zone configuration
+✓ Emergency service area mapping
+✓ Weather/seasonality data integration
+```
+
+#### Week 4: Conversation Intelligence
+```
+✓ Intent classification system
+✓ Emergency vs standard call routing
+✓ Service type identification
+✓ Location processing and validation
+✓ Basic appointment scheduling logic
+✓ Customer information collection flows
+```
+
+**Deliverable**: AI can handle realistic customer calls for Perth trades
+
+### Phase 3: Booking & Management (Weeks 5-6)
+**Goal**: Complete booking system and business dashboard
+
+#### Week 5: Appointment System
+```
+✓ Scheduling engine with conflict detection
+✓ Customer database and history tracking
+✓ SMS confirmation system (Australian format)
+✓ Reminder system (30min before arrival)
+✓ Basic rescheduling capability
+✓ Calendar integration framework
+```
+
+#### Week 6: Business Dashboard
+```
+✓ React-based dashboard frontend
+✓ Real-time call monitoring
+✓ Appointment calendar view
+✓ Customer management interface
+✓ Basic analytics and reporting
+✓ Business configuration settings
+```
+
+**Deliverable**: Complete booking system with management dashboard
+
+### Phase 4: Advanced Features (Weeks 7-8)
+**Goal**: Market-ready features and Perth optimization
+
+#### Week 7: Advanced AI Features
+```
+✓ Dynamic pricing based on urgency/location
+✓ Escalation triggers and rules
+✓ Custom business responses
+✓ Quote estimation engine
+✓ Follow-up automation
+✓ Performance optimization
+```
+
+#### Week 8: Perth Market Polish
+```
+✓ Voice quality optimization for trades
+✓ Perth-specific conversation improvements
+✓ Advanced suburb recognition
+✓ Seasonal pricing adjustments
+✓ Emergency handling refinement
+✓ Mobile dashboard optimization
+```
+
+**Deliverable**: Production-ready MVP optimized for Perth market
+
+### Phase 5: Testing & Launch (Weeks 9-10)
+**Goal**: Market validation and go-live preparation
+
+#### Week 9: Beta Testing
+```
+✓ 5 Perth businesses beta testing
+✓ Performance monitoring and optimization
+✓ Bug fixes and conversation improvements
+✓ Customer feedback integration
+✓ Load testing and scaling
+✓ Security audit and compliance
+```
+
+#### Week 10: Launch Preparation
+```
+✓ Production environment setup
+✓ Monitoring and alerting systems
+✓ Customer onboarding process
+✓ Support documentation
+✓ Pricing and billing system
+✓ Marketing materials and case studies
+```
+
+**Deliverable**: Launched product with paying customers
+
+---
+
+## 5. Financial Projections
+
+### 5.1 Development Investment
+```
+Personnel (10 weeks):
+- Lead Developer: $25,000
+- Voice/AI Specialist: $15,000
+- Frontend Developer: $10,000
+- Project Manager: $5,000
+
+Technology & Services:
+- ElevenLabs Pro: $990 (10 months)
+- Twilio setup & testing: $1,000
+- AWS infrastructure: $2,000
+- Third-party APIs: $1,500
+- Testing & validation: $2,000
+
+Total Investment: $62,490
+```
+
+### 5.2 Operating Costs (Monthly)
+```
+Per Customer Costs:
+- ElevenLabs: $3.50 (250 calls/month avg)
+- Twilio: $1.25 (voice + SMS)
+- Google Speech: $0.50
+- AWS hosting: $0.75
+- Total per customer: $6.00
+
+Fixed Costs:
+- AWS base: $500
+- Monitoring/tools: $300
+- Support systems: $200
+- Total fixed: $1,000/month
+```
+
+### 5.3 Revenue Model
+```
+Pricing Tiers:
+
+Starter ($425/month):
+- Up to 200 calls/month
+- Basic appointment booking
+- Standard business hours
+- Email support
+
+Professional ($725/month):
+- Up to 500 calls/month
+- 24/7 emergency handling
+- Advanced analytics
+- Priority support
+- Custom voice phrases
+
+Enterprise ($1,125/month):
+- Unlimited calls
+- Custom voice cloning
+- API integrations
+- Dedicated account manager
+- Custom features
+```
+
+### 5.4 Growth Projections
+```
+Year 1:
+Month 3: 10 customers = $4,250/month
+Month 6: 35 customers = $17,500/month  
+Month 9: 75 customers = $38,750/month
+Month 12: 125 customers = $65,000/month
+
+Year 2:
+Month 18: 250 customers = $150,000/month
+Month 24: 400 customers = $275,000/month
+
+Break-even: Month 7 (42 customers)
+Profitability: 70% gross margin by Month 12
+```
+
+---
+
+## 6. Go-to-Market Strategy
+
+### 6.1 Target Customer Identification
+```
+Primary Targets:
+- Solo electricians (License: EC prefix)
+- Small plumbing businesses (License: PL prefix)
+- HVAC contractors (2-5 employees)
+- Pool service companies (high seasonality)
+
+Customer Criteria:
+- Annual revenue: $200K-$1M
+- Currently losing 15+ calls/month
+- Using basic or no phone system
+- Smartphone/computer literate
+- Perth metro service area
+```
+
+### 6.2 Customer Acquisition Channels
+
+#### Direct Sales (Month 1-6 focus)
+```
+Target: 2-3 new customers per week
+
+Approach:
+1. Cold outreach via phone/email
+2. Free "Missed Call Audit" (2-week trial)
+3. In-person demos at business location
+4. ROI calculator showing revenue impact
+
+Resources Needed:
+- Sales specialist (Part-time initially)
+- Demo environment
+- Case study materials
+- ROI calculation tools
+```
+
+#### Partnership Marketing (Month 3+ focus)
+```
+Strategic Partners:
+- HIA Perth (Housing Industry Association)
+- Master Electricians Australia WA
+- Master Plumbers Association WA
+- Perth Business Network groups
+
+Partnership Benefits:
+- Member discounts (10-15%)
+- Exclusive features for members
+- Co-marketing opportunities
+- Referral incentives
+```
+
+#### Digital Marketing (Month 6+ focus)
+```
+Google Ads:
+- "Perth electrician phone system"
+- "Plumber appointment booking Perth"
+- "Trade business phone assistant"
+
+Facebook/LinkedIn:
+- Perth trade Facebook groups
+- LinkedIn business groups
+- Video testimonials from customers
+
+Content Marketing:
+- Blog: "How Perth Electricians Can Capture More Calls"
+- Case studies: "From 60% to 95% Call Capture"
+- Local business publications
+```
+
+### 6.3 Sales Process
+```
+Stage 1: Qualification Call (15 mins)
+- Identify pain points
+- Confirm fit criteria
+- Schedule demo
+
+Stage 2: Missed Call Audit (2 weeks)
+- Install call tracking
+- Measure current performance
+- Calculate revenue opportunity
+
+Stage 3: Demo & Proposal (45 mins)
+- Live system demonstration
+- ROI presentation
+- Custom pricing proposal
+
+Stage 4: Trial Period (30 days)
+- Full system setup
+- Training and onboarding
+- Performance monitoring
+
+Stage 5: Contract Signing
+- Annual contract preferred
+- Monthly payment option
+- Success metrics agreement
+```
+
+### 6.4 Competitive Positioning
+```
+vs. Traditional Answering Services:
+- "AI that books appointments vs humans who just take messages"
+- "Available 24/7 vs limited hours"
+- "Perth trade knowledge vs generic scripting"
+
+vs. Voicemail:
+- "Never miss a call vs always missing calls"
+- "Instant booking vs waiting for callbacks"
+- "Professional image vs amateur voicemail"
+
+vs. DIY Solutions:
+- "Set up in 1 day vs months of development"
+- "Proven Perth trade expertise vs generic templates"
+- "Ongoing optimization vs one-time setup"
+```
+
+---
+
+## 7. Risk Analysis & Mitigation
+
+### 7.1 Technical Risks
+```
+Risk: ElevenLabs service outage
+Mitigation: Azure TTS backup system, 99.9% SLA monitoring
+
+Risk: High voice generation costs
+Mitigation: Aggressive caching strategy, tiered pricing model
+
+Risk: Poor speech recognition accuracy
+Mitigation: Google + Azure hybrid approach, Perth accent training
+
+Risk: Twilio call quality issues
+Mitigation: Multiple carrier integration, real-time monitoring
+```
+
+### 7.2 Market Risks
+```
+Risk: Slow customer adoption
+Mitigation: Free trial periods, guaranteed ROI, local testimonials
+
+Risk: Competitor entry
+Mitigation: First-mover advantage, deep Perth integration, customer lock-in
+
+Risk: Economic downturn affecting trade businesses
+Mitigation: Flexible pricing, essential service positioning, cost-saving focus
+```
+
+### 7.3 Business Risks
+```
+Risk: High customer churn
+Mitigation: Proven value demonstration, long-term contracts, ongoing optimization
+
+Risk: Scaling challenges
+Mitigation: AWS auto-scaling, modular architecture, performance monitoring
+
+Risk: Regulatory changes
+Mitigation: WA building services compliance, data privacy adherence
+```
+
+---
+
+## 8. Success Metrics & KPIs
+
+### 8.1 Product Metrics
+```
+Technical Performance:
+- Call answer rate: >95%
+- Voice response time: <2.5 seconds
+- Booking accuracy: >90%
+- System uptime: >99.5%
+
+Customer Experience:
+- Voice naturalness rating: >4.5/5
+- Booking conversion rate: >65%
+- Customer satisfaction: >4.0/5
+- Escalation rate: <15%
+```
+
+### 8.2 Business Metrics
+```
+Growth:
+- Monthly new customers: 8-12
+- Customer acquisition cost: <$500
+- Monthly recurring revenue growth: >15%
+- Market penetration: 5% of target market by Year 2
+
+Financial:
+- Gross margin: >70%
+- Customer lifetime value: >$15,000
+- Churn rate: <5% monthly
+- Revenue per customer: $600+ average
+```
+
+### 8.3 Customer Success Metrics
+```
+Value Delivered:
+- Increase in call capture: >25%
+- Revenue increase per customer: >$5,000/year
+- Time saved per week: >5 hours
+- After-hours revenue capture: >50%
+
+Operational:
+- Setup time: <4 hours
+- Training time required: <2 hours
+- Support tickets: <1 per customer per month
+- Feature adoption rate: >80%
+```
+
+---
+
+## 9. Implementation Checklist
+
+### Pre-Development (Week 0)
+```
+□ Secure funding ($65,000)
+□ Assemble development team
+□ Set up development environment
+□ Create project management system
+□ Establish vendor accounts (Twilio, ElevenLabs, AWS)
+□ Legal entity setup and insurance
+□ Initial market research validation
+```
+
+### Development Phase (Weeks 1-8)
+```
+□ Infrastructure setup and testing
+□ Core AI engine development
+□ Perth market data integration
+□ Dashboard and management tools
+□ Mobile optimization
+□ Security implementation
+□ Performance optimization
+□ Quality assurance testing
+```
+
+### Pre-Launch (Weeks 9-10)
+```
+□ Beta customer recruitment
+□ Testing and feedback integration
+□ Production environment setup
+□ Monitoring and alerting systems
+□ Customer onboarding process
+□ Support documentation
+□ Sales materials creation
+□ Marketing website launch
+```
+
+### Launch Phase (Week 11+)
+```
+□ First paying customers onboarded
+□ Performance monitoring active
+□ Customer feedback collection
+□ Iterative improvements
+□ Sales process optimization
+□ Partnership development
+□ Feature roadmap execution
+```
+
+---
+
+## 10. Next Steps
+
+### Immediate Actions (Next 30 Days)
+1. **Secure Funding**: Finalize $65,000 investment
+2. **Team Assembly**: Hire lead developer and AI specialist
+3. **Market Validation**: Interview 20+ Perth trade businesses
+4. **Technology Setup**: Establish all vendor relationships
+5. **Detailed Planning**: Break down development into weekly sprints
+
+### Month 2 Goals
+- Core infrastructure operational
+- Basic AI conversation working
+- Perth data integration complete
+- First internal demos successful
+
+### Month 3 Goals
+- Beta version ready for testing
+- 3-5 friendly Perth businesses recruited
+- Performance metrics baseline established
+- Feedback integration process active
+
+This comprehensive MVP provides a clear roadmap from concept to profitable business, specifically optimized for the Perth trade services market. The combination of superior AI voice technology, deep local market integration, and proven business model creates a strong foundation for rapid growth and market leadership.
